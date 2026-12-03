@@ -74,17 +74,24 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _takePhoto() async {
+  Future<void> _takePhoto() => _capturePhoto(isFace: false);
+
+  Future<void> _takeFacePhoto() => _capturePhoto(isFace: true);
+
+  Future<void> _capturePhoto({required bool isFace}) async {
     try {
       final photo = await picker.pickImage(
         source: ImageSource.camera,
+        preferredCameraDevice:
+            isFace ? CameraDevice.front : CameraDevice.rear,
         imageQuality: 88,
         maxWidth: 1800,
       );
       if (photo == null) return;
 
       final directory = await _imageDirectory();
-      final filename = 'tongue_${DateTime.now().microsecondsSinceEpoch}.jpg';
+      final prefix = isFace ? 'face' : 'tongue';
+      final filename = '${prefix}_${DateTime.now().microsecondsSinceEpoch}.jpg';
       final saved = await File(photo.path).copy('${directory.path}/$filename');
 
       if (!mounted) return;
@@ -93,7 +100,9 @@ class _HomePageState extends State<HomePage> {
         tab = 0;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تصویر به‌صورت خصوصی روی دستگاه ذخیره شد.')),
+        SnackBar(content: Text(isFace
+            ? 'عکس چهره به‌صورت خصوصی روی دستگاه ذخیره شد.'
+            : 'عکس زبان به‌صورت خصوصی روی دستگاه ذخیره شد.')),
       );
     } catch (_) {
       if (mounted) {
@@ -175,9 +184,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _openImage(File file) {
+    final isFace = file.uri.pathSegments.last.startsWith('face_');
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => TongueReviewPage(file: file)),
+      MaterialPageRoute(
+        builder: (_) => isFace
+            ? FaceReviewPage(file: file)
+            : TongueReviewPage(file: file),
+      ),
     );
   }
 
@@ -193,11 +207,7 @@ class _HomePageState extends State<HomePage> {
         ),
         body: SafeArea(child: pages[tab]),
         floatingActionButton: tab == 0
-            ? FloatingActionButton.extended(
-                onPressed: _takePhoto,
-                icon: const Icon(Icons.camera_alt_outlined),
-                label: const Text('ثبت تصویر'),
-              )
+            ? null
             : null,
         bottomNavigationBar: NavigationBar(
           selectedIndex: tab,
@@ -286,6 +296,25 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _takePhoto,
+                  icon: const Icon(Icons.camera_alt_outlined),
+                  label: const Text('عکس زبان'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _takeFacePhoto,
+                  icon: const Icon(Icons.face_retouching_natural),
+                  label: const Text('عکس چهره'),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           const Card(
@@ -593,6 +622,82 @@ class _TongueReviewPageState extends State<TongueReviewPage> {
                   'این بخش ثبت و خودارزیابی ظاهری است، نه تحلیل خودکار هوش مصنوعی. '
                   'از ظاهر یک ناحیه زبان نمی‌توان بیماری اندام داخلی، مزاج یا تشخیص پزشکی را تعیین کرد. '
                   'اگر زخم، لکه یا تغییر پایدار دارید، با پزشک یا دندان‌پزشک مشورت کنید.',
+                  style: TextStyle(height: 1.6),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+class FaceReviewPage extends StatefulWidget {
+  const FaceReviewPage({super.key, required this.file});
+  final File file;
+
+  @override
+  State<FaceReviewPage> createState() => _FaceReviewPageState();
+}
+
+class _FaceReviewPageState extends State<FaceReviewPage> {
+  final Set<String> selected = {};
+  static const items = [
+    'نور عکس یکنواخت است',
+    'چهره در مرکز تصویر قرار دارد',
+    'تصویر واضح و بدون تاری است',
+    'سایه شدید روی صورت وجود ندارد',
+    'مانع یا پوششی جلوی بخش زیادی از صورت نیست',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('بررسی عکس چهره')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.file(widget.file, height: 280, fit: BoxFit.contain),
+            ),
+            const SizedBox(height: 16),
+            const Text('کیفیت و شرایط ثبت عکس',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('مواردی را که در تصویر برقرار است علامت بزنید.'),
+            const SizedBox(height: 8),
+            ...items.map((item) => CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(item),
+              value: selected.contains(item),
+              onChanged: (value) => setState(() {
+                if (value == true) {
+                  selected.add(item);
+                } else {
+                  selected.remove(item);
+                }
+              }),
+            )),
+            Card(
+              color: const Color(0xFFEAF1EE),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text(
+                  'موارد تأییدشده: ${selected.isEmpty ? 'هنوز موردی انتخاب نشده' : selected.join('، ')}',
+                  style: const TextStyle(height: 1.6),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(14),
+                child: Text(
+                  'این بخش فقط برای بررسی کیفیت عکس است. از چهره نمی‌توان مزاج، بیماری، شخصیت یا احساسات پنهان را به‌طور معتبر تشخیص داد. عکس چهره اطلاعات شخصی حساسی است؛ آن را فقط با رضایت صاحب تصویر ثبت و نگهداری کنید.',
                   style: TextStyle(height: 1.6),
                 ),
               ),
