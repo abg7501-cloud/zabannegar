@@ -175,31 +175,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _openImage(File file) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.file(file, fit: BoxFit.contain),
-              ),
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: () {
-                  Navigator.pop(context);
-                  _deleteImage(file);
-                },
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('حذف تصویر'),
-              ),
-            ],
-          ),
-        ),
-      ),
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => TongueReviewPage(file: file)),
     );
   }
 
@@ -496,4 +474,132 @@ class _HomePageState extends State<HomePage> {
               'رنگ یا ظاهر زبان به‌تنهایی بیماری یا وضعیت اندام‌های داخلی را مشخص نمی‌کند. این برنامه تشخیص پزشکی ارائه نمی‌دهد.'),
         ],
       );
+}
+
+
+class TongueReviewPage extends StatefulWidget {
+  const TongueReviewPage({super.key, required this.file});
+  final File file;
+
+  @override
+  State<TongueReviewPage> createState() => _TongueReviewPageState();
+}
+
+class _TongueReviewPageState extends State<TongueReviewPage> {
+  String region = 'مرکز زبان';
+  final Set<String> observations = {};
+
+  static const regions = [
+    'نوک زبان',
+    'سمت راست',
+    'مرکز زبان',
+    'سمت چپ',
+    'عقب زبان',
+    'زیر زبان',
+  ];
+
+  static const features = [
+    'پوشش سفید قابل مشاهده',
+    'قرمزی قابل مشاهده',
+    'ترک یا شیار',
+    'ناحیه صاف یا براق',
+    'زخم یا لکه',
+    'موردی مشاهده نمی‌کنم',
+  ];
+
+  String get regionNote {
+    switch (region) {
+      case 'نوک زبان':
+        return 'این قسمت را از نظر رنگ، زخم یا تغییر ظاهری بررسی کنید.';
+      case 'سمت راست':
+      case 'سمت چپ':
+        return 'دو طرف زبان را با نور یکسان و بدون فشار بررسی کنید.';
+      case 'عقب زبان':
+        return 'دیدن این ناحیه دشوار است؛ برای عکس واضح به زبان فشار نیاورید.';
+      case 'زیر زبان':
+        return 'این ناحیه را فقط در صورت مشاهده آسان و بدون ایجاد ناراحتی بررسی کنید.';
+      default:
+        return 'سطح مرکزی را از نظر پوشش، رنگ و بافت قابل مشاهده بررسی کنید.';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('بررسی تصویر زبان')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.file(widget.file, height: 250, fit: BoxFit.contain),
+            ),
+            const SizedBox(height: 18),
+            const Text('۱. انتخاب ناحیه',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: regions.map((item) => ChoiceChip(
+                label: Text(item),
+                selected: region == item,
+                onSelected: (_) => setState(() => region = item),
+              )).toList(),
+            ),
+            const SizedBox(height: 10),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text(regionNote),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text('۲. ویژگی‌های قابل مشاهده',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('فقط مواردی را انتخاب کنید که واقعاً در عکس می‌بینید.'),
+            const SizedBox(height: 8),
+            ...features.map((item) => CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(item),
+              value: observations.contains(item),
+              onChanged: (value) => setState(() {
+                if (value == true) {
+                  observations.add(item);
+                } else {
+                  observations.remove(item);
+                }
+              }),
+            )),
+            const SizedBox(height: 12),
+            Card(
+              color: const Color(0xFFEAF1EE),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text(
+                  'یادداشت این ناحیه: $region\n'
+                  'موارد انتخاب‌شده: ${observations.isEmpty ? 'هنوز موردی انتخاب نشده' : observations.join('، ')}',
+                  style: const TextStyle(height: 1.6),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(14),
+                child: Text(
+                  'این بخش ثبت و خودارزیابی ظاهری است، نه تحلیل خودکار هوش مصنوعی. '
+                  'از ظاهر یک ناحیه زبان نمی‌توان بیماری اندام داخلی، مزاج یا تشخیص پزشکی را تعیین کرد. '
+                  'اگر زخم، لکه یا تغییر پایدار دارید، با پزشک یا دندان‌پزشک مشورت کنید.',
+                  style: TextStyle(height: 1.6),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
