@@ -30,6 +30,18 @@ jobs:
           channel: stable
       - name: Generate Android platform files
         run: flutter create . --platforms=android --project-name zabannegar
+      - name: Work around Android Lint crash in release dependency analysis
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          marker = "android {"
+          if marker not in s:
+              raise SystemExit("Could not find android block in generated Gradle file")
+          s = s.replace(marker, marker + "\n    lint { checkReleaseBuilds = false }", 1)
+          p.write_text(s)
+          PY
       - name: Install dependencies
         run: flutter pub get
       - name: Build release APK
