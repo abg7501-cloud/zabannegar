@@ -291,6 +291,68 @@ class _HomePageState extends State<HomePage> {
         ],
       );
 
+  void _compareImages() {
+    if (images.length < 2) return;
+    int leftIndex = 0;
+    int rightIndex = 1;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('مقایسه تصاویر'),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButton<int>(
+                        isExpanded: true,
+                        value: leftIndex,
+                        items: List.generate(images.length, (i) =>
+                          DropdownMenuItem(value: i, child: Text('تصویر ${i + 1}'))),
+                        onChanged: (v) { if (v != null && v != rightIndex) refresh(() => leftIndex = v); },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButton<int>(
+                        isExpanded: true,
+                        value: rightIndex,
+                        items: List.generate(images.length, (i) =>
+                          DropdownMenuItem(value: i, child: Text('تصویر ${i + 1}'))),
+                        onChanged: (v) { if (v != null && v != leftIndex) refresh(() => rightIndex = v); },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(child: Image.file(images[leftIndex], height: 190, fit: BoxFit.contain)),
+                    const SizedBox(width: 8),
+                    Expanded(child: Image.file(images[rightIndex], height: 190, fit: BoxFit.contain)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'این مقایسه فقط برای مشاهده تفاوت ظاهری تصاویر است و نتیجه پزشکی یا تشخیص بیماری ارائه نمی‌کند.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن')),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _history() {
     if (loading) return const Center(child: CircularProgressIndicator());
     if (images.isEmpty) {
@@ -312,7 +374,23 @@ class _HomePageState extends State<HomePage> {
         ),
       );
     }
-    return GridView.builder(
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Row(
+            children: [
+              const Expanded(child: Text('گالری تصاویر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
+              OutlinedButton.icon(
+                onPressed: images.length < 2 ? null : _compareImages,
+                icon: const Icon(Icons.compare_arrows),
+                label: const Text('مقایسه دو عکس'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: GridView.builder(
       padding: const EdgeInsets.all(12),
       itemCount: images.length,
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -345,6 +423,9 @@ class _HomePageState extends State<HomePage> {
           ),
         );
       },
+          ),
+        ),
+      ],
     );
   }
 
