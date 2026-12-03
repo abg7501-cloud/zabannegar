@@ -1,6 +1,8 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 void main() => runApp(const ZabannegarApp());
 
@@ -17,7 +19,6 @@ class ZabannegarApp extends StatelessWidget {
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: ink),
         scaffoldBackgroundColor: const Color(0xFFF5F7F5),
-        fontFamily: 'Roboto',
       ),
       home: const HomePage(),
     );
@@ -33,49 +34,150 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int tab = 0;
-  File? latestImage;
   final picker = ImagePicker();
+  final List<File> images = [];
+  bool loading = true;
 
-  Future<void> takePhoto() async {
+  @override
+  void initState() {
+    super.initState();
+    _loadImages();
+  }
+
+  Future<Directory> _imageDirectory() async {
+    final appDir = await getApplicationDocumentsDirectory();
+    final directory = Directory('${appDir.path}/tongue_photos');
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+    return directory;
+  }
+
+  Future<void> _loadImages() async {
+    try {
+      final directory = await _imageDirectory();
+      final files = directory
+          .listSync()
+          .whereType<File>()
+          .where((file) => file.path.toLowerCase().endsWith('.jpg'))
+          .toList()
+        ..sort((a, b) => b.path.compareTo(a.path));
+      if (!mounted) return;
+      setState(() {
+        images
+          ..clear()
+          ..addAll(files);
+        loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _takePhoto() async {
     try {
       final photo = await picker.pickImage(
         source: ImageSource.camera,
         imageQuality: 88,
         maxWidth: 1800,
       );
-      if (photo != null && mounted) {
-        setState(() => latestImage = File(photo.path));
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تصویر ثبت شد.')),
-        );
-      }
+      if (photo == null) return;
+
+      final directory = await _imageDirectory();
+      final filename = 'tongue_${DateTime.now().microsecondsSinceEpoch}.jpg';
+      final saved = await File(photo.path).copy('${directory.path}/$filename');
+
+      if (!mounted) return;
+      setState(() {
+        images.insert(0, saved);
+        tab = 0;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تصویر به‌صورت خصوصی روی دستگاه ذخیره شد.')),
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('دسترسی به دوربین ممکن نشد.')),
+          const SnackBar(content: Text('ثبت یا ذخیره تصویر انجام نشد.')),
         );
       }
     }
   }
 
+  Future<void> _deleteImage(File file) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('حذف تصویر؟'),
+        content: const Text('این تصویر از حافظه برنامه پاک می‌شود.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await file.delete();
+      if (mounted) setState(() => images.remove(file));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('حذف تصویر انجام نشد.')),
+        );
+      }
+    }
+  }
+
+  void _openImage(File file) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(file, fit: BoxFit.contain),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _deleteImage(file);
+                },
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('حذف تصویر'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      _dashboard(),
-      _history(),
-      _about(),
-    ];
+    final pages = [_dashboard(), _history(), _about()];
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('زبان‌نگار', style: TextStyle(fontWeight: FontWeight.bold)),
-          centerTitle: false,
+          title: const Text('زبان‌نگار',
+              style: TextStyle(fontWeight: FontWeight.bold)),
         ),
         body: SafeArea(child: pages[tab]),
         floatingActionButton: tab == 0
             ? FloatingActionButton.extended(
-                onPressed: takePhoto,
+                onPressed: _takePhoto,
                 icon: const Icon(Icons.camera_alt_outlined),
                 label: const Text('ثبت تصویر'),
               )
@@ -84,9 +186,21 @@ class _HomePageState extends State<HomePage> {
           selectedIndex: tab,
           onDestinationSelected: (value) => setState(() => tab = value),
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'خانه'),
-            NavigationDestination(icon: Icon(Icons.photo_library_outlined), selectedIcon: Icon(Icons.photo_library), label: 'سوابق'),
-            NavigationDestination(icon: Icon(Icons.info_outline), selectedIcon: Icon(Icons.info), label: 'درباره'),
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'خانه',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.photo_library_outlined),
+              selectedIcon: Icon(Icons.photo_library),
+              label: 'سوابق',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.info_outline),
+              selectedIcon: Icon(Icons.info),
+              label: 'درباره',
+            ),
           ],
         ),
       ),
@@ -105,9 +219,14 @@ class _HomePageState extends State<HomePage> {
             child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('ثبت منظم تصاویر', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: Color(0xFF173B3A))),
+                Text('ثبت منظم تصاویر',
+                    style: TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF173B3A))),
                 SizedBox(height: 8),
-                Text('تصویر واضحی در نور مناسب ثبت کنید تا بتوانید تغییرات ظاهری را در گذر زمان مقایسه کنید.'),
+                Text(
+                    'در نور یکنواخت عکس بگیرید تا بتوانید ظاهر تصاویر را در گذر زمان مقایسه کنید.'),
               ],
             ),
           ),
@@ -118,9 +237,15 @@ class _HomePageState extends State<HomePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(children: [Icon(Icons.camera_alt_outlined), SizedBox(width: 8), Text('آخرین تصویر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
+                  const Row(children: [
+                    Icon(Icons.photo_camera_outlined),
+                    SizedBox(width: 8),
+                    Text('آخرین تصویر',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 17)),
+                  ]),
                   const SizedBox(height: 12),
-                  if (latestImage == null)
+                  if (images.isEmpty)
                     const SizedBox(
                       height: 110,
                       child: Center(child: Text('هنوز تصویری ثبت نشده است.')),
@@ -128,7 +253,18 @@ class _HomePageState extends State<HomePage> {
                   else
                     ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: Image.file(latestImage!, height: 220, width: double.infinity, fit: BoxFit.cover),
+                      child: Image.file(images.first,
+                          height: 220,
+                          width: double.infinity,
+                          fit: BoxFit.cover),
+                    ),
+                  if (images.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => setState(() => tab = 1),
+                        child: const Text('مشاهده همه سوابق'),
+                      ),
                     ),
                 ],
               ),
@@ -139,7 +275,8 @@ class _HomePageState extends State<HomePage> {
             child: ListTile(
               leading: Icon(Icons.lightbulb_outline),
               title: Text('راهنمای عکاسی'),
-              subtitle: Text('نور یکنواخت، دوربین تمیز و فوکوس واضح به ثبت تصویر بهتر کمک می‌کند.'),
+              subtitle: Text(
+                  'نور یکنواخت، دوربین تمیز و فوکوس واضح به ثبت تصویر بهتر کمک می‌کند.'),
             ),
           ),
           const SizedBox(height: 12),
@@ -147,41 +284,90 @@ class _HomePageState extends State<HomePage> {
             child: ListTile(
               leading: Icon(Icons.health_and_safety_outlined),
               title: Text('یادآوری مهم'),
-              subtitle: Text('این برنامه ابزار تشخیص پزشکی نیست. در صورت نگرانی درباره سلامت، با پزشک یا دندان‌پزشک مشورت کنید.'),
+              subtitle: Text(
+                  'این برنامه ابزار تشخیص پزشکی نیست. در صورت نگرانی درباره سلامت، با پزشک یا دندان‌پزشک مشورت کنید.'),
             ),
           ),
         ],
       );
 
-  Widget _history() => Center(
+  Widget _history() {
+    if (loading) return const Center(child: CircularProgressIndicator());
+    if (images.isEmpty) {
+      return const Center(
         child: Padding(
-          padding: const EdgeInsets.all(28),
+          padding: EdgeInsets.all(28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.collections_outlined, size: 52, color: Colors.teal),
-              const SizedBox(height: 12),
-              const Text('سوابق تصاویر', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Text(latestImage == null ? 'پس از ثبت تصویر، آخرین تصویر در صفحه خانه نمایش داده می‌شود.' : 'آخرین تصویر در حال حاضر در صفحه خانه قابل مشاهده است.', textAlign: TextAlign.center),
+              Icon(Icons.collections_outlined, size: 52, color: Colors.teal),
+              SizedBox(height: 12),
+              Text('هنوز تصویری ثبت نشده است',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              SizedBox(height: 8),
+              Text('تصاویر ثبت‌شده در این بخش نمایش داده می‌شوند.',
+                  textAlign: TextAlign.center),
             ],
           ),
         ),
       );
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.all(12),
+      itemCount: images.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+      ),
+      itemBuilder: (context, index) {
+        final file = images[index];
+        return InkWell(
+          onTap: () => _openImage(file),
+          borderRadius: BorderRadius.circular(16),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.file(file, fit: BoxFit.cover),
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: IconButton.filledTonal(
+                    tooltip: 'حذف',
+                    onPressed: () => _deleteImage(file),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
-  Widget _about() => const Padding(
+  Widget _about() => const ListView(
         padding: EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('درباره زبان‌نگار', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            SizedBox(height: 12),
-            Text('زبان‌نگار یک نمونه اولیه برای ثبت و مشاهده تصاویر زبان است. قابلیت‌های تحلیل تصویر، نقشه تعاملی و گزارش‌گیری در مراحل بعدی توسعه می‌یابند.'),
-            SizedBox(height: 18),
-            Text('حریم خصوصی', style: TextStyle(fontWeight: FontWeight.bold)),
-            SizedBox(height: 6),
-            Text('در این نسخه تصویر فقط در مسیر موقت دستگاه ثبت می‌شود و به سرور ارسال نمی‌شود. برای نگهداری بلندمدت باید فضای ذخیره‌سازی امن اضافه شود.'),
-          ],
-        ),
+        children: [
+          Text('درباره زبان‌نگار',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          SizedBox(height: 12),
+          Text(
+              'زبان‌نگار نمونه‌ای برای ثبت، نگهداری و مشاهده تصاویر زبان است. قابلیت‌های تحلیل توصیفی تصویر و گزارش‌گیری در مراحل بعدی توسعه می‌یابند.'),
+          SizedBox(height: 18),
+          Text('حریم خصوصی',
+              style: TextStyle(fontWeight: FontWeight.bold)),
+          SizedBox(height: 6),
+          Text(
+              'تصاویر در پوشه خصوصی برنامه روی همین دستگاه ذخیره می‌شوند و در این نسخه به سرور ارسال نمی‌شوند. با حذف برنامه ممکن است تصاویر نیز پاک شوند.'),
+          SizedBox(height: 18),
+          Text('محدودیت پزشکی',
+              style: TextStyle(fontWeight: FontWeight.bold)),
+          SizedBox(height: 6),
+          Text(
+              'رنگ یا ظاهر زبان به‌تنهایی بیماری یا وضعیت اندام‌های داخلی را مشخص نمی‌کند. این برنامه تشخیص پزشکی ارائه نمی‌دهد.'),
+        ],
       );
 }
