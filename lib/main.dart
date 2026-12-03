@@ -135,6 +135,45 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _deleteAllImages() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('پاک‌کردن همه تصاویر؟'),
+        content: const Text('این کار همه تصاویر ذخیره‌شده در برنامه را حذف می‌کند و قابل بازگشت نیست.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('پاک‌کردن همه'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      for (final file in List<File>.from(images)) {
+        if (await file.exists()) await file.delete();
+      }
+      if (mounted) {
+        setState(() => images.clear());
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('همه تصاویر از دستگاه پاک شدند.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        await _loadImages();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('پاک‌کردن کامل تصاویر انجام نشد.')),
+        );
+      }
+    }
+  }
+
   void _openImage(File file) {
     showDialog<void>(
       context: context,
@@ -385,6 +424,12 @@ class _HomePageState extends State<HomePage> {
                 onPressed: images.length < 2 ? null : _compareImages,
                 icon: const Icon(Icons.compare_arrows),
                 label: const Text('مقایسه دو عکس'),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'پاک‌کردن همه تصاویر',
+                onPressed: _deleteAllImages,
+                icon: const Icon(Icons.delete_sweep_outlined),
               ),
             ],
           ),
