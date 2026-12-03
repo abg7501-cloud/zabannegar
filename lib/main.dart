@@ -474,7 +474,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _about() => const ListView(
+  Widget _about() => ListView(
         padding: EdgeInsets.all(22),
         children: [
           Text('درباره زبان‌نگار',
