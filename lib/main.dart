@@ -206,9 +206,6 @@ class _HomePageState extends State<HomePage> {
               style: TextStyle(fontWeight: FontWeight.bold)),
         ),
         body: SafeArea(child: pages[tab]),
-        floatingActionButton: tab == 0
-            ? null
-            : null,
         bottomNavigationBar: NavigationBar(
           selectedIndex: tab,
           onDestinationSelected: (value) => setState(() => tab = value),
@@ -569,11 +566,18 @@ class _TongueReviewPageState extends State<TongueReviewPage> {
             const Text('۱. انتخاب ناحیه',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 1.65,
               children: regions.map((item) => ChoiceChip(
-                label: Text(item),
+                label: Center(
+                  child: Text(item, textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12)),
+                ),
                 selected: region == item,
                 onSelected: (_) => setState(() => region = item),
               )).toList(),
