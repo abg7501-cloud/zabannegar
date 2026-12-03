@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -503,6 +504,84 @@ class _HomePageState extends State<HomePage> {
 }
 
 
+
+Future<String> analyzePhotoLighting(File file) async {
+  final bytes = await file.readAsBytes();
+  final codec = await ui.instantiateImageCodec(
+    bytes,
+    targetWidth: 96,
+    targetHeight: 96,
+  );
+  final frame = await codec.getNextFrame();
+  final image = frame.image;
+  final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  if (data == null) {
+    image.dispose();
+    codec.dispose();
+    return 'امکان بررسی روشنایی این تصویر وجود ندارد.';
+  }
+
+  var total = 0.0;
+  var dark = 0;
+  var bright = 0;
+  final count = data.lengthInBytes ~/ 4;
+  for (var i = 0; i < data.lengthInBytes; i += 4) {
+    final red = data.getUint8(i);
+    final green = data.getUint8(i + 1);
+    final blue = data.getUint8(i + 2);
+    final luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    total += luminance;
+    if (luminance < 35) dark++;
+    if (luminance > 225) bright++;
+  }
+  image.dispose();
+  codec.dispose();
+
+  final average = total / count;
+  final darkPercent = dark * 100 / count;
+  final brightPercent = bright * 100 / count;
+  final notes = <String>[];
+  if (average < 75 || darkPercent > 35) {
+    notes.add('تصویر احتمالاً کم‌نور است؛ نور یکنواخت‌تری فراهم کنید.');
+  } else if (average > 190 || brightPercent > 35) {
+    notes.add('تصویر احتمالاً بیش‌ازحد روشن است؛ از نور مستقیم و شدید دوری کنید.');
+  } else {
+    notes.add('روشنایی کلی تصویر در محدوده میانه است.');
+  }
+  if (darkPercent > 25) notes.add('بخش قابل توجهی از تصویر تاریک است.');
+  if (brightPercent > 25) notes.add('بخش قابل توجهی از تصویر بسیار روشن است.');
+  notes.add('این سنجش فقط روشنایی کلی عکس را بررسی می‌کند، نه رنگ یا سلامت بافت.');
+  return notes.join('\\n');
+}
+
+Widget photoLightingCard(File file) {
+  return FutureBuilder<String>(
+    future: analyzePhotoLighting(file),
+    builder: (context, snapshot) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('بررسی خودکار نور عکس',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const SizedBox(height: 8),
+              if (snapshot.connectionState == ConnectionState.waiting)
+                const LinearProgressIndicator()
+              else
+                Text(snapshot.hasError
+                    ? 'بررسی روشنایی انجام نشد.'
+                    : snapshot.data ?? 'نتیجه‌ای در دسترس نیست.',
+                    style: const TextStyle(height: 1.6)),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class TongueReviewPage extends StatefulWidget {
   const TongueReviewPage({super.key, required this.file});
   final File file;
@@ -562,6 +641,8 @@ class _TongueReviewPageState extends State<TongueReviewPage> {
               borderRadius: BorderRadius.circular(18),
               child: Image.file(widget.file, height: 250, fit: BoxFit.contain),
             ),
+            const SizedBox(height: 12),
+            photoLightingCard(widget.file),
             const SizedBox(height: 18),
             const Text('۱. انتخاب ناحیه',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -669,6 +750,8 @@ class _FaceReviewPageState extends State<FaceReviewPage> {
               borderRadius: BorderRadius.circular(18),
               child: Image.file(widget.file, height: 280, fit: BoxFit.contain),
             ),
+            const SizedBox(height: 12),
+            photoLightingCard(widget.file),
             const SizedBox(height: 16),
             const Text('کیفیت و شرایط ثبت عکس',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
