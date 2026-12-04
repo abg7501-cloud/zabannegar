@@ -101,10 +101,20 @@ class _HomePageState extends State<HomePage> {
         images.insert(0, saved);
         tab = 0;
       });
+      // Open the explanation/review screen immediately after capture.
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => isFace
+              ? FaceReviewPage(file: saved)
+              : TongueReviewPage(file: saved),
+        ),
+      );
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(isFace
-            ? 'عکس چهره به‌صورت خصوصی روی دستگاه ذخیره شد.'
-            : 'عکس زبان به‌صورت خصوصی روی دستگاه ذخیره شد.')),
+            ? 'عکس چهره ذخیره شد؛ توضیحات آن از سوابق هم در دسترس است.'
+            : 'عکس زبان ذخیره شد؛ توضیحات آن از سوابق هم در دسترس است.')),
       );
     } catch (_) {
       if (mounted) {
@@ -287,12 +297,19 @@ class _HomePageState extends State<HomePage> {
                           fit: BoxFit.cover),
                     ),
                   if (images.isNotEmpty)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () => setState(() => tab = 1),
-                        child: const Text('مشاهده همه سوابق'),
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => _openImage(images.first),
+                          icon: const Icon(Icons.description_outlined),
+                          label: const Text('توضیحات و تفسیر عکس'),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() => tab = 1),
+                          child: const Text('همه سوابق'),
+                        ),
+                      ],
                     ),
                 ],
               ),
@@ -462,6 +479,15 @@ class _HomePageState extends State<HomePage> {
               fit: StackFit.expand,
               children: [
                 Image.file(file, fit: BoxFit.cover),
+                Positioned(
+                  right: 6,
+                  bottom: 6,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => _openImage(file),
+                    icon: const Icon(Icons.info_outline, size: 18),
+                    label: const Text('توضیحات'),
+                  ),
+                ),
                 Positioned(
                   left: 6,
                   top: 6,
@@ -736,6 +762,34 @@ class _TongueReviewPageState extends State<TongueReviewPage> {
                 child: Text(regionNote),
               ),
             ),
+            const SizedBox(height: 10),
+            Card(
+              color: const Color(0xFFEAF1EE),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(children: [
+                      Icon(Icons.auto_awesome_outlined),
+                      SizedBox(width: 8),
+                      Text('توضیحات و تفسیر عکس',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    ]),
+                    const SizedBox(height: 8),
+                    Text(observations.isEmpty
+                        ? 'برای نمایش توضیح ثبت‌شده، ویژگی‌هایی را که واقعاً در عکس می‌بینید در بخش پایین انتخاب کنید. این برنامه در حال حاضر تشخیص خودکار بیماری یا بافت انجام نمی‌دهد.'
+                        : 'در ناحیه «$region» این موارد را ثبت کرده‌اید: ${observations.join('، ')}. این‌ها توصیف‌های ظاهری انتخاب‌شده توسط شما هستند و به‌تنهایی نشانه قطعی بیماری نیستند.'),
+                    const SizedBox(height: 12),
+                    const Divider(),
+                    const Text('درباره مزاج',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 5),
+                    const Text('مزاج شخصی از روی عکس زبان قابل تعیین یا تأیید علمی نیست. اگر مایل باشید، برنامه می‌تواند مفاهیم مزاج در طب سنتی را جداگانه و صرفاً آموزشی توضیح دهد؛ این بخش تشخیص شما نخواهد بود.'),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 14),
             const Text('۲. ویژگی‌های قابل مشاهده',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -867,6 +921,30 @@ class _FaceReviewPageState extends State<FaceReviewPage> {
             photoLightingCard(widget.file),
             if (reviewLoading) const LinearProgressIndicator(),
             const SizedBox(height: 16),
+            Card(
+              color: const Color(0xFFEAF1EE),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(children: [
+                      Icon(Icons.auto_awesome_outlined),
+                      SizedBox(width: 8),
+                      Text('توضیحات عکس چهره',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    ]),
+                    const SizedBox(height: 8),
+                    Text(selected.isEmpty
+                        ? 'چک‌لیست پایین را تکمیل کنید تا خلاصه کیفیت ثبت عکس نمایش داده شود.'
+                        : 'طبق چک‌لیست شما، این موارد درباره کیفیت عکس تأیید شده‌اند: ${selected.join('، ')}. این نتیجه فقط درباره شرایط ثبت تصویر است.'),
+                    const SizedBox(height: 8),
+                    const Text('از روی چهره نمی‌توان مزاج، بیماری، شخصیت یا احساسات فرد را تعیین کرد.'),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
             const Text('کیفیت و شرایط ثبت عکس',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const Text('مواردی را که در تصویر برقرار است علامت بزنید.'),
