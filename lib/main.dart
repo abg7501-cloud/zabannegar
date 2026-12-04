@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -135,6 +136,7 @@ class _HomePageState extends State<HomePage> {
     if (confirmed != true) return;
     try {
       await file.delete();
+      await deleteReview(file);
       if (mounted) setState(() => images.remove(file));
     } catch (_) {
       if (mounted) {
@@ -167,6 +169,7 @@ class _HomePageState extends State<HomePage> {
     try {
       for (final file in List<File>.from(images)) {
         if (await file.exists()) await file.delete();
+        await deleteReview(file);
       }
       if (mounted) {
         setState(() => images.clear());
@@ -505,6 +508,27 @@ class _HomePageState extends State<HomePage> {
 
 
 
+
+Future<Map<String, dynamic>?> loadReview(File image) async {
+  final sidecar = File('${image.path}.review.json');
+  if (!await sidecar.exists()) return null;
+  try {
+    final decoded = jsonDecode(await sidecar.readAsString());
+    return decoded is Map<String, dynamic> ? decoded : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> saveReview(File image, Map<String, dynamic> data) async {
+  await File('${image.path}.review.json').writeAsString(jsonEncode(data), flush: true);
+}
+
+Future<void> deleteReview(File image) async {
+  final sidecar = File('${image.path}.review.json');
+  if (await sidecar.exists()) await sidecar.delete();
+}
+
 Future<String> analyzePhotoLighting(File file) async {
   final bytes = await file.readAsBytes();
   final codec = await ui.instantiateImageCodec(
@@ -593,6 +617,47 @@ class TongueReviewPage extends StatefulWidget {
 class _TongueReviewPageState extends State<TongueReviewPage> {
   String region = 'مرکز زبان';
   final Set<String> observations = {};
+  bool reviewLoading = true;
+  bool reviewSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedReview();
+  }
+
+  Future<void> _loadSavedReview() async {
+    final saved = await loadReview(widget.file);
+    if (!mounted) return;
+    setState(() {
+      final savedRegion = saved?['region'];
+      if (savedRegion is String && regions.contains(savedRegion)) region = savedRegion;
+      final values = saved?['observations'];
+      if (values is List) observations.addAll(values.whereType<String>());
+      reviewLoading = false;
+    });
+  }
+
+  Future<void> _saveReview() async {
+    setState(() => reviewSaving = true);
+    try {
+      await saveReview(widget.file, {
+        'type': 'tongue',
+        'savedAt': DateTime.now().toIso8601String(),
+        'region': region,
+        'observations': observations.toList(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('یادداشت بررسی این عکس ذخیره شد.')),
+      );
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ذخیره یادداشت انجام نشد.')),
+      );
+    } finally {
+      if (mounted) setState(() => reviewSaving = false);
+    }
+  }
 
   static const regions = [
     'نوک زبان',
@@ -643,6 +708,7 @@ class _TongueReviewPageState extends State<TongueReviewPage> {
             ),
             const SizedBox(height: 12),
             photoLightingCard(widget.file),
+            if (reviewLoading) const LinearProgressIndicator(),
             const SizedBox(height: 18),
             const Text('۱. انتخاب ناحیه',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -711,6 +777,14 @@ class _TongueReviewPageState extends State<TongueReviewPage> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: reviewLoading || reviewSaving ? null : _saveReview,
+              icon: reviewSaving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.save_outlined),
+              label: Text(reviewSaving ? 'در حال ذخیره...' : 'ذخیره یادداشت این عکس'),
+            ),
           ],
         ),
       ),
@@ -729,6 +803,45 @@ class FaceReviewPage extends StatefulWidget {
 
 class _FaceReviewPageState extends State<FaceReviewPage> {
   final Set<String> selected = {};
+  bool reviewLoading = true;
+  bool reviewSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedReview();
+  }
+
+  Future<void> _loadSavedReview() async {
+    final saved = await loadReview(widget.file);
+    if (!mounted) return;
+    setState(() {
+      final values = saved?['observations'];
+      if (values is List) selected.addAll(values.whereType<String>());
+      reviewLoading = false;
+    });
+  }
+
+  Future<void> _saveReview() async {
+    setState(() => reviewSaving = true);
+    try {
+      await saveReview(widget.file, {
+        'type': 'face',
+        'savedAt': DateTime.now().toIso8601String(),
+        'observations': selected.toList(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('چک‌لیست کیفیت این عکس ذخیره شد.')),
+      );
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ذخیره یادداشت انجام نشد.')),
+      );
+    } finally {
+      if (mounted) setState(() => reviewSaving = false);
+    }
+  }
+
   static const items = [
     'نور عکس یکنواخت است',
     'چهره در مرکز تصویر قرار دارد',
@@ -752,6 +865,7 @@ class _FaceReviewPageState extends State<FaceReviewPage> {
             ),
             const SizedBox(height: 12),
             photoLightingCard(widget.file),
+            if (reviewLoading) const LinearProgressIndicator(),
             const SizedBox(height: 16),
             const Text('کیفیت و شرایط ثبت عکس',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -788,6 +902,14 @@ class _FaceReviewPageState extends State<FaceReviewPage> {
                   style: TextStyle(height: 1.6),
                 ),
               ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: reviewLoading || reviewSaving ? null : _saveReview,
+              icon: reviewSaving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.save_outlined),
+              label: Text(reviewSaving ? 'در حال ذخیره...' : 'ذخیره چک‌لیست این عکس'),
             ),
           ],
         ),
